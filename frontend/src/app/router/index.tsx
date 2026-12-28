@@ -1,0 +1,93 @@
+import { Navigate, Outlet, Route, Routes } from 'react-router-dom';
+import { PATHS } from './paths';
+import { AuthGuard } from './AuthGuard';
+import { GuestGuard } from './GuestGuard';
+import { TenantGuard } from './TenantGuard';
+import { BranchGuard } from './BranchGuard';
+import { useTenantStore } from '../../stores/tenant.store';
+import { AuthLayout } from '../layouts/AuthLayout';
+import { DashboardLayout } from '../layouts/DashboardLayout';
+import { LoginPage } from '../../modules/auth/pages/LoginPage';
+import { RegisterPage } from '../../modules/auth/pages/RegisterPage';
+import { OnboardingPage } from '../../modules/onboarding/pages/OnboardingPage';
+import { DashboardPage } from '../../modules/dashboard/pages/DashboardPage';
+import { ProductsPage } from '../../modules/products/pages/ProductsPage';
+import { CategoriesPage } from '../../modules/categories/pages/CategoriesPage';
+import { InventoryPage } from '../../modules/inventory/pages/InventoryPage';
+import { WarehousesPage } from '../../modules/warehouses/pages/WarehousesPage';
+import { StockTransfersPage } from '../../modules/stock-transfers/pages/StockTransfersPage';
+import { StockAdjustmentsPage } from '../../modules/stock-adjustments/pages/StockAdjustmentsPage';
+import { SalesPage } from '../../modules/sales/pages/SalesPage';
+import { PosCheckoutPage } from '../../modules/pos/pages/PosCheckoutPage';
+
+function ComingSoon({ title }: { title: string }) {
+  return (
+    <div>
+      <h1 style={{ margin: '0 0 0.5rem', fontSize: '1.5rem' }}>{title}</h1>
+      <p style={{ color: 'var(--text-secondary)' }}>Module ready for implementation.</p>
+    </div>
+  );
+}
+
+function OnboardingOnlyGuard() {
+  const activeTenant = useTenantStore((s) => s.activeTenant);
+  if (activeTenant) {
+    return <Navigate to={PATHS.APP.DASHBOARD} replace />;
+  }
+  return <Outlet />;
+}
+
+export function AppRouter() {
+  return (
+    <Routes>
+      <Route element={<GuestGuard />}>
+        <Route element={<AuthLayout />}>
+          <Route path={PATHS.LOGIN} element={<LoginPage />} />
+          <Route path={PATHS.REGISTER} element={<RegisterPage />} />
+          <Route path={PATHS.FORGOT_PASSWORD} element={<ComingSoon title="Forgot Password" />} />
+          <Route path={PATHS.VERIFY_EMAIL} element={<ComingSoon title="Verify Email" />} />
+        </Route>
+      </Route>
+
+      <Route element={<AuthGuard />}>
+        <Route element={<OnboardingOnlyGuard />}>
+          <Route path={PATHS.ONBOARDING} element={<OnboardingPage />} />
+        </Route>
+
+        <Route element={<TenantGuard />}>
+          <Route element={<BranchGuard />}>
+            <Route path={PATHS.APP.ROOT} element={<DashboardLayout />}>
+              <Route index element={<Navigate to={PATHS.APP.DASHBOARD} replace />} />
+              <Route path="dashboard" element={<DashboardPage />} />
+              <Route path="products" element={<ProductsPage />} />
+              <Route path="categories" element={<CategoriesPage />} />
+              <Route path="inventory" element={<InventoryPage />} />
+              <Route path="warehouses" element={<WarehousesPage />} />
+              <Route path="stock-transfers" element={<StockTransfersPage />} />
+              <Route path="stock-adjustments" element={<StockAdjustmentsPage />} />
+              <Route path="sales" element={<SalesPage />} />
+              <Route path="purchases" element={<ComingSoon title="Purchases" />} />
+              <Route path="suppliers" element={<ComingSoon title="Suppliers" />} />
+              <Route path="customers" element={<ComingSoon title="Customers" />} />
+              <Route path="returns" element={<ComingSoon title="Returns" />} />
+              <Route path="employees" element={<ComingSoon title="Employees" />} />
+              <Route path="roles" element={<ComingSoon title="Roles" />} />
+              <Route path="branches" element={<ComingSoon title="Branches" />} />
+              <Route path="reports" element={<ComingSoon title="Reports" />} />
+              <Route path="subscription" element={<ComingSoon title="Subscription" />} />
+              <Route path="settings" element={<ComingSoon title="Settings" />} />
+            </Route>
+
+            <Route path={PATHS.POS.ROOT} element={<DashboardLayout />}>
+              <Route index element={<Navigate to={PATHS.POS.CHECKOUT} replace />} />
+              <Route path="checkout" element={<PosCheckoutPage />} />
+              <Route path="orders" element={<ComingSoon title="POS Orders" />} />
+            </Route>
+          </Route>
+        </Route>
+      </Route>
+
+      <Route path="*" element={<Navigate to={PATHS.LOGIN} replace />} />
+    </Routes>
+  );
+}
