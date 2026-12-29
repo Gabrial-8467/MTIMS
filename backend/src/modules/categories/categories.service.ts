@@ -1,17 +1,20 @@
 import { prisma } from '../../utils/prisma.js';
 import type { CreateCategoryInput } from './categories.validator.js';
 
-export async function listCategories(tenantId: string) {
+export async function listCategories(tenantId: string, branchId?: string) {
   return prisma.category.findMany({
-    where: { tenantId },
+    where: {
+      tenantId,
+      ...(branchId ? { branchId } : {}),
+    },
     include: { _count: { select: { products: true } } },
     orderBy: { name: 'asc' },
   });
 }
 
-export async function createCategory(tenantId: string, input: CreateCategoryInput) {
+export async function createCategory(tenantId: string, input: CreateCategoryInput, branchId?: string) {
   return prisma.category.create({
-    data: { tenantId, name: input.name },
+    data: { tenantId, ...(branchId ? { branchId } : {}), name: input.name },
   });
 }
 

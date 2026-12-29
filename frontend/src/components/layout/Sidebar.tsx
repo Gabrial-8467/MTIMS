@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Box,
   LayoutDashboard,
@@ -23,6 +23,7 @@ import {
 import { PATHS } from '../../app/router/paths';
 import { useTenantStore } from '../../stores/tenant.store';
 import { useBranchStore } from '../../stores/branch.store';
+import { getBranchesApi } from '../../modules/branches/api/branches.api';
 import { getWarehousesApi } from '../../modules/warehouses/api/warehouses.api';
 
 interface NavSubItem {
@@ -78,6 +79,7 @@ const navItems: NavItem[] = [
 ];
 
 export function Sidebar() {
+  const queryClient = useQueryClient();
   const location = useLocation();
   const tenants = useTenantStore((s) => s.tenants);
   const activeTenant = useTenantStore((s) => s.activeTenant);
@@ -86,6 +88,27 @@ export function Sidebar() {
   const branches = useBranchStore((s) => s.branches);
   const activeBranch = useBranchStore((s) => s.activeBranch);
   const setActiveBranch = useBranchStore((s) => s.setActiveBranch);
+  const setBranches = useBranchStore((s) => s.setBranches);
+
+  const { data: branchesData } = useQuery({
+    queryKey: ['branches', activeTenant?.id],
+    queryFn: getBranchesApi,
+    enabled: Boolean(activeTenant?.id),
+  });
+
+  useEffect(() => {
+    if (branchesData?.branches) {
+      setBranches(
+        branchesData.branches.map((b) => ({
+          id: b.id,
+          tenantId: activeTenant?.id ?? '',
+          name: b.name,
+          code: b.code,
+          isDefault: b.isDefault,
+        })),
+      );
+    }
+  }, [branchesData?.branches, activeTenant?.id, setBranches]);
 
   const { data: warehousesData } = useQuery({
     queryKey: ['warehouses'],
@@ -95,6 +118,15 @@ export function Sidebar() {
   const warehouseCount = warehousesData?.warehouses.length ?? 0;
 
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  const logoStorageKey = `mtims_business_logo_${activeTenant?.id ?? 'default'}`;
+  const [logoUrl, setLogoUrl] = useState<string | null>(() => localStorage.getItem(logoStorageKey));
+
+  useEffect(() => {
+    setLogoUrl(localStorage.getItem(logoStorageKey));
+    const onLogoUpdate = () => setLogoUrl(localStorage.getItem(logoStorageKey));
+    window.addEventListener('mtims-logo-updated', onLogoUpdate);
+    return () => window.removeEventListener('mtims-logo-updated', onLogoUpdate);
+  }, [logoStorageKey]);
   const [openMenus, setOpenMenus] = useState<Record<string, boolean>>({
     Inventory: location.pathname.startsWith(PATHS.APP.PRODUCTS) ||
       location.pathname.startsWith(PATHS.APP.INVENTORY) ||
@@ -171,9 +203,14 @@ export function Sidebar() {
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
+                overflow: 'hidden',
               }}
             >
-              <Store size={16} color="#e0e7ff" />
+              {logoUrl ? (
+                <img src={logoUrl} alt="Business Logo" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              ) : (
+                <Store size={16} color="#e0e7ff" />
+              )}
             </div>
             <div>
               <div style={{ fontSize: '0.85rem', fontWeight: 600 }}>
@@ -191,80 +228,98 @@ export function Sidebar() {
           <div
             style={{
               position: 'absolute',
-              top: 'calc(100% + 6px)',
+              top: 'calc(100% + 8px)',
               left: 0,
               right: 0,
               backgroundColor: '#1e1b4b',
-              border: '1px solid rgba(255, 255, 255, 0.18)',
-              borderRadius: '10px',
-              padding: '0.4rem',
+              border: '1px solid rgba(196, 181, 253, 0.22)',
+              borderRadius: '12px',
+              padding: '0.5rem',
               zIndex: 20,
-              boxShadow: '0 10px 25px rgba(0, 0, 0, 0.35)',
+              boxShadow: '0 16px 32px rgba(15, 23, 42, 0.45)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.25rem',
             }}
           >
             {tenants.length > 0 && (
-              <div style={{ padding: '0.25rem 0.5rem', fontSize: '0.68rem', color: '#c4b5fd', fontWeight: 600 }}>
-                TENANT
+              <div style={{ padding: '0.2rem 0.5rem', fontSize: '0.66rem', letterSpacing: '0.06em', color: '#a5b4fc', fontWeight: 700 }}>
+                WORKSPACE
               </div>
             )}
-            {tenants.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => {
-                  setActiveTenant(t);
-                  setSwitcherOpen(false);
-                }}
-                style={{
-                  width: '100%',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '0.4rem 0.5rem',
-                  borderRadius: '6px',
-                  border: 'none',
-                  background: activeTenant?.id === t.id ? 'rgba(124, 58, 237, 0.35)' : 'transparent',
-                  color: '#fff',
-                  fontSize: '0.8rem',
-                  cursor: 'pointer',
-                }}
-              >
-                <span>{t.name}</span>
-                {activeTenant?.id === t.id && <Check size={13} />}
-              </button>
-            ))}
+            {tenants.map((t) => {
+              const isSelected = activeTenant?.id === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveTenant(t);
+                    setSwitcherOpen(false);
+                  }}
+                  style={{
+                    width: '100%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    padding: '0.45rem 0.6rem',
+                    borderRadius: '8px',
+                    border: isSelected ? '1px solid rgba(167, 139, 250, 0.45)' : '1px solid transparent',
+                    background: isSelected ? 'rgba(124, 58, 237, 0.35)' : 'transparent',
+                    color: isSelected ? '#ffffff' : '#e2e8f0',
+                    fontSize: '0.8rem',
+                    fontWeight: isSelected ? 600 : 500,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.name}</span>
+                  {isSelected && <Check size={14} color="#c4b5fd" />}
+                </button>
+              );
+            })}
 
-            {branches.length > 0 && (
-              <div style={{ padding: '0.35rem 0.5rem 0.2rem', fontSize: '0.68rem', color: '#c4b5fd', fontWeight: 600 }}>
-                BRANCH
-              </div>
+            {branches.length > 0 && (!activeTenant?.role || activeTenant.role.toLowerCase() === 'owner') && (
+              <>
+                <div style={{ height: '1px', backgroundColor: 'rgba(255, 255, 255, 0.1)', margin: '0.25rem 0' }} />
+                <div style={{ padding: '0.2rem 0.5rem', fontSize: '0.66rem', letterSpacing: '0.06em', color: '#a5b4fc', fontWeight: 700 }}>
+                  BRANCH
+                </div>
+                {branches.map((b) => {
+                  const isSelected = activeBranch?.id === b.id;
+                  return (
+                    <button
+                      key={b.id}
+                      type="button"
+                      onClick={() => {
+                        setActiveBranch(b);
+                        setSwitcherOpen(false);
+                        queryClient.invalidateQueries();
+                      }}
+                      style={{
+                        width: '100%',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        padding: '0.45rem 0.6rem',
+                        borderRadius: '8px',
+                        border: isSelected ? '1px solid rgba(167, 139, 250, 0.45)' : '1px solid transparent',
+                        background: isSelected ? 'rgba(124, 58, 237, 0.35)' : 'transparent',
+                        color: isSelected ? '#ffffff' : '#e2e8f0',
+                        fontSize: '0.8rem',
+                        fontWeight: isSelected ? 600 : 500,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        <GitBranch size={13} color="#c4b5fd" />
+                        {b.name}
+                      </span>
+                      {isSelected && <Check size={14} color="#c4b5fd" />}
+                    </button>
+                  );
+                })}
+              </>
             )}
-            {branches.map((b) => (
-              <button
-                key={b.id}
-                type="button"
-                onClick={() => {
-                  setActiveBranch(b);
-                  setSwitcherOpen(false);
-                }}
-                style={{
-                  width: '100%',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '0.4rem 0.5rem',
-                  borderRadius: '6px',
-                  border: 'none',
-                  background: activeBranch?.id === b.id ? 'rgba(124, 58, 237, 0.35)' : 'transparent',
-                  color: '#fff',
-                  fontSize: '0.8rem',
-                  cursor: 'pointer',
-                }}
-              >
-                <span>{b.name}</span>
-                {activeBranch?.id === b.id && <Check size={13} />}
-              </button>
-            ))}
           </div>
         )}
       </div>

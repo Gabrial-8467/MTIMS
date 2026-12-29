@@ -8,10 +8,11 @@ export async function assertTenantAccess(userId: string, tenantId: string): Prom
   return Boolean(membership);
 }
 
-export async function listProducts(tenantId: string, search?: string) {
-  return prisma.product.findMany({
+export async function listProducts(tenantId: string, search?: string, branchId?: string) {
+  const products = await prisma.product.findMany({
     where: {
       tenantId,
+      ...(branchId ? { branchId } : {}),
       ...(search
         ? {
             OR: [
@@ -21,8 +22,26 @@ export async function listProducts(tenantId: string, search?: string) {
           }
         : {}),
     },
-    include: { category: { select: { id: true, name: true } } },
+    include: {
+      category: { select: { id: true, name: true } },
+      ...(branchId
+        ? {
+            branchStocks: {
+              where: { branchId },
+              select: { quantity: true },
+            },
+          }
+        : {}),
+    },
     orderBy: { createdAt: 'desc' },
+  });
+
+  if (!branchId) return products;
+  return products.map((p) => {
+    const branchQty =
+      (p as typeof p & { branchStocks?: Array<{ quantity: number }> }).branchStocks?.[0]?.quantity ??
+      0;
+    return { ...p, stock: branchQty };
   });
 }
 
@@ -41,11 +60,12 @@ async function resolveCategoryId(
   return category.id;
 }
 
-export async function createProduct(tenantId: string, input: CreateProductInput) {
+export async function createProduct(tenantId: string, input: CreateProductInput, branchId?: string) {
   const categoryId = await resolveCategoryId(tenantId, input.categoryName);
   return prisma.product.create({
     data: {
       tenantId,
+      ...(branchId ? { branchId } : {}),
       categoryId: categoryId ?? null,
       name: input.name,
       sku: input.sku,
@@ -56,6 +76,13 @@ export async function createProduct(tenantId: string, input: CreateProductInput)
       stock: input.stock,
       minStock: input.minStock,
       isActive: input.isActive,
+      ...(branchId
+        ? {
+            branchStocks: {
+              create: { branchId, quantity: input.stock ?? 0 },
+            },
+          }
+        : {}),
     },
     include: { category: { select: { id: true, name: true } } },
   });

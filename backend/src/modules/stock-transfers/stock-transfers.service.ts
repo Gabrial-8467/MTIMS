@@ -1,9 +1,12 @@
 import { prisma } from '../../utils/prisma.js';
 import type { CreateTransferInput } from './stock-transfers.validator.js';
 
-export async function listTransfers(tenantId: string) {
+export async function listTransfers(tenantId: string, branchId?: string) {
   return prisma.stockTransfer.findMany({
-    where: { tenantId },
+    where: {
+      tenantId,
+      ...(branchId ? { branchId } : {}),
+    },
     include: {
       fromWarehouse: { select: { id: true, name: true, code: true } },
       toWarehouse: { select: { id: true, name: true, code: true } },
@@ -13,11 +16,16 @@ export async function listTransfers(tenantId: string) {
   });
 }
 
-export async function createTransfer(tenantId: string, input: CreateTransferInput) {
+export async function createTransfer(
+  tenantId: string,
+  input: CreateTransferInput,
+  branchId?: string,
+) {
   const reference = `TRF-${Date.now().toString().slice(-6)}`;
   return prisma.stockTransfer.create({
     data: {
       tenantId,
+      ...(branchId ? { branchId } : {}),
       reference,
       fromWarehouseId: input.fromWarehouseId,
       toWarehouseId: input.toWarehouseId,

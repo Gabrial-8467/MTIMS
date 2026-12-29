@@ -1,0 +1,8 @@
+-- AlterTable
+ALTER TABLE "Purchase" ADD COLUMN     "expectedDelivery" TIMESTAMP(3),
+ADD COLUMN     "invoiceNo" TEXT,
+ADD COLUMN     "paymentTerm" TEXT NOT NULL DEFAULT 'Net 30',
+ADD COLUMN     "purchaseDate" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+
+-- AlterTable
+ALTER TABLE "PurchaseItem" ADD COLUMN     "taxRate" DOUBLE PRECISION NOT NULL DEFAULT 0;

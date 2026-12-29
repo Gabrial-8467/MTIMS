@@ -1,5 +1,6 @@
 import type { Response } from 'express';
 import type { AuthenticatedRequest } from '../../middlewares/auth.middleware.js';
+import { resolveBranchContext } from '../../utils/branch-context.js';
 import { assertTenantAccess } from '../products/products.service.js';
 import {
   bulkImportCategories,
@@ -28,19 +29,19 @@ async function resolveTenantId(req: AuthenticatedRequest, res: Response): Promis
 }
 
 export async function getCategories(req: AuthenticatedRequest, res: Response): Promise<void> {
-  const tenantId = await resolveTenantId(req, res);
-  if (!tenantId) return;
+  const ctx = await resolveBranchContext(req, res);
+  if (!ctx) return;
 
-  const categories = await listCategories(tenantId);
+  const categories = await listCategories(ctx.tenantId, ctx.branchId);
   res.json({ categories });
 }
 
 export async function addCategory(req: AuthenticatedRequest, res: Response): Promise<void> {
-  const tenantId = await resolveTenantId(req, res);
-  if (!tenantId) return;
+  const ctx = await resolveBranchContext(req, res);
+  if (!ctx) return;
 
   try {
-    const category = await createCategory(tenantId, req.body);
+    const category = await createCategory(ctx.tenantId, req.body, ctx.branchId);
     res.status(201).json({ category });
   } catch {
     res.status(409).json({ message: 'Category already exists' });

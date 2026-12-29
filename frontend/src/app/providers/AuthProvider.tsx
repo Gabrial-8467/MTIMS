@@ -39,8 +39,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             setActiveTenant(status.tenant);
           }
           if (status.branch) {
-            setBranches([status.branch]);
-            setActiveBranch(status.branch);
+            if (useBranchStore.getState().branches.length === 0) {
+              setBranches([status.branch]);
+            }
+            if (!useBranchStore.getState().activeBranch) {
+              setActiveBranch(status.branch);
+            }
           }
         } catch {
           // ignore if onboarding status not available

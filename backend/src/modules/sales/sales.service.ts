@@ -1,9 +1,12 @@
 import { prisma } from '../../utils/prisma.js';
 import type { CreateSaleInput } from './sales.validator.js';
 
-export async function listSales(tenantId: string) {
+export async function listSales(tenantId: string, branchId?: string) {
   return prisma.sale.findMany({
-    where: { tenantId },
+    where: {
+      tenantId,
+      ...(branchId ? { branchId } : {}),
+    },
     include: {
       items: {
         include: { product: { select: { id: true, name: true, sku: true, unit: true } } },
@@ -13,7 +16,7 @@ export async function listSales(tenantId: string) {
   });
 }
 
-export async function createSale(tenantId: string, input: CreateSaleInput) {
+export async function createSale(tenantId: string, input: CreateSaleInput, branchId?: string) {
   const product = await prisma.product.findFirst({
     where: { id: input.productId, tenantId },
   });
@@ -29,9 +32,18 @@ export async function createSale(tenantId: string, input: CreateSaleInput) {
       data: { stock: Math.max(0, product.stock - input.quantity) },
     });
 
+    if (branchId) {
+      await tx.branchStock.upsert({
+        where: { branchId_productId: { branchId, productId: product.id } },
+        update: { quantity: { decrement: input.quantity } },
+        create: { branchId, productId: product.id, quantity: 0 },
+      });
+    }
+
     return tx.sale.create({
       data: {
         tenantId,
+        ...(branchId ? { branchId } : {}),
         reference,
         customerName: input.customerName || 'Walk-in Customer',
         totalAmount: totalPrice,

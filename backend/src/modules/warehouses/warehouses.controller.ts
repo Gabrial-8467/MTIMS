@@ -1,5 +1,6 @@
 import type { Response } from 'express';
 import type { AuthenticatedRequest } from '../../middlewares/auth.middleware.js';
+import { resolveBranchContext } from '../../utils/branch-context.js';
 import { assertTenantAccess } from '../products/products.service.js';
 import {
   createWarehouse,
@@ -27,19 +28,19 @@ async function resolveTenantId(req: AuthenticatedRequest, res: Response): Promis
 }
 
 export async function getWarehouses(req: AuthenticatedRequest, res: Response): Promise<void> {
-  const tenantId = await resolveTenantId(req, res);
-  if (!tenantId) return;
+  const ctx = await resolveBranchContext(req, res);
+  if (!ctx) return;
 
-  const warehouses = await listWarehouses(tenantId);
+  const warehouses = await listWarehouses(ctx.tenantId, ctx.branchId);
   res.json({ warehouses });
 }
 
 export async function addWarehouse(req: AuthenticatedRequest, res: Response): Promise<void> {
-  const tenantId = await resolveTenantId(req, res);
-  if (!tenantId) return;
+  const ctx = await resolveBranchContext(req, res);
+  if (!ctx) return;
 
   try {
-    const warehouse = await createWarehouse(tenantId, req.body);
+    const warehouse = await createWarehouse(ctx.tenantId, req.body, ctx.branchId);
     res.status(201).json({ warehouse });
   } catch {
     res.status(409).json({ message: 'Warehouse with this code already exists' });

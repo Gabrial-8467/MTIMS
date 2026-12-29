@@ -6,22 +6,25 @@ import {
   Plus,
   Minus,
   Trash2,
-  Package,
   User,
   Tag,
   Pause,
   ArrowRight,
-  CheckCircle2,
   Banknote,
   CreditCard,
   Smartphone,
   X,
   Play,
+  Phone,
+  Mail,
 } from 'lucide-react';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { getProductsApi } from '../../products/api/products.api';
 import { getCategoriesApi } from '../../categories/api/categories.api';
 import { createSaleApi } from '../../sales/api/sales.api';
+import { createCustomerApi, getCustomersApi } from '../../customers/api/customers.api';
+import { getTaxConfigApi } from '../../settings/api/tax.api';
+import { toast } from '../../../stores/toast.store';
 import type { Product } from '../../products/types/product.types';
 import { useTenantStore } from '../../../stores/tenant.store';
 import { formatCurrency } from '../../../lib/currency';
@@ -39,6 +42,13 @@ interface HeldOrder {
   heldAt: string;
 }
 
+const POS_COUPONS: Record<string, { type: 'percent' | 'fixed'; value: number; label: string }> = {
+  SAVE10: { type: 'percent', value: 10, label: '10% off' },
+  SAVE20: { type: 'percent', value: 20, label: '20% off' },
+  FLAT50: { type: 'fixed', value: 50, label: '50 off' },
+  WELCOME5: { type: 'fixed', value: 5, label: '5 off' },
+};
+
 export function PosCheckoutPage() {
   const queryClient = useQueryClient();
   const activeTenant = useTenantStore((s) => s.activeTenant);
@@ -47,24 +57,31 @@ export function PosCheckoutPage() {
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [cart, setCart] = useState<CartItem[]>([]);
-  const [customers, setCustomers] = useState<string[]>(['Walk-in Customer']);
   const [customerName, setCustomerName] = useState('Walk-in Customer');
   const [addCustomerOpen, setAddCustomerOpen] = useState(false);
   const [newCustomerName, setNewCustomerName] = useState('');
+  const [newCustomerPhone, setNewCustomerPhone] = useState('');
+  const [newCustomerEmail, setNewCustomerEmail] = useState('');
   const [heldOrders, setHeldOrders] = useState<HeldOrder[]>([]);
   const [heldModalOpen, setHeldModalOpen] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'upi'>('cash');
   const [discount, setDiscount] = useState(0);
+  const [couponCode, setCouponCode] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState<{
+    code: string;
+    type: 'percent' | 'fixed';
+    value: number;
+    label: string;
+  } | null>(null);
   const [cartWidth, setCartWidth] = useState<number>(() => {
     const saved = Number(localStorage.getItem('pos_cart_width'));
-    return saved >= 320 && saved <= 620 ? saved : 390;
+    return saved >= 320 && saved <= 720 ? saved : 450;
   });
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
 
   const startResizing = () => {
     const onMouseMove = (e: MouseEvent) => {
-      const next = Math.min(620, Math.max(320, window.innerWidth - e.clientX));
+      const next = Math.min(720, Math.max(320, window.innerWidth - e.clientX));
       setCartWidth(next);
       localStorage.setItem('pos_cart_width', String(next));
     };
@@ -85,6 +102,42 @@ export function PosCheckoutPage() {
     queryFn: getCategoriesApi,
   });
 
+  const { data: customersData } = useQuery({
+    queryKey: ['customers'],
+    queryFn: getCustomersApi,
+  });
+
+  const { data: taxConfigData } = useQuery({
+    queryKey: ['tax-config'],
+    queryFn: getTaxConfigApi,
+  });
+
+  const customers = [
+    'Walk-in Customer',
+    ...(customersData?.customers ?? []).map((c) =>
+      c.phone ? `${c.name} (${c.phone})` : c.name,
+    ),
+  ];
+
+  const createCustomerMutation = useMutation({
+    mutationFn: createCustomerApi,
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ['customers'] });
+      const label = res.customer.phone
+        ? `${res.customer.name} (${res.customer.phone})`
+        : res.customer.name;
+      setCustomerName(label);
+      setNewCustomerName('');
+      setNewCustomerPhone('');
+      setNewCustomerEmail('');
+      setAddCustomerOpen(false);
+      toast.success(`Customer "${res.customer.name}" added`);
+    },
+    onError: (err: unknown) => {
+      toast.error(err instanceof Error ? err.message : 'Failed to add customer');
+    },
+  });
+
   const checkoutMutation = useMutation({
     mutationFn: async () => {
       for (const item of cart) {
@@ -102,8 +155,13 @@ export function PosCheckoutPage() {
       queryClient.invalidateQueries({ queryKey: ['inventory'] });
       setCart([]);
       setDiscount(0);
-      setSuccessMsg('Sale completed!');
-      setTimeout(() => setSuccessMsg(null), 3000);
+      setCouponCode('');
+      setAppliedCoupon(null);
+      toast.success('Sale completed!');
+    },
+    onError: (err: unknown) => {
+      const msg = err instanceof Error ? err.message : 'Failed to complete sale';
+      toast.error(msg);
     },
   });
 
@@ -157,8 +215,39 @@ export function PosCheckoutPage() {
   };
 
   const subtotal = cart.reduce((sum, c) => sum + c.product.sellingPrice * c.quantity, 0);
-  const tax = Math.max(0, (subtotal - discount) * 0.1);
-  const total = Math.max(0, subtotal - discount + tax);
+  const couponDiscount = appliedCoupon
+    ? appliedCoupon.type === 'percent'
+      ? (subtotal * appliedCoupon.value) / 100
+      : appliedCoupon.value
+    : 0;
+  const totalDiscount = Math.min(subtotal, discount + couponDiscount);
+  const taxableAmount = Math.max(0, subtotal - totalDiscount);
+  const taxSetting = taxConfigData?.setting;
+  const defaultRateObj = (taxConfigData?.rates ?? []).find(
+    (r) => r.id === taxSetting?.defaultTaxRateId && r.isActive,
+  );
+  const taxRatePct = taxSetting?.enableTaxOnSales === false ? 0 : (defaultRateObj?.rate ?? 0);
+  const isInclusive = taxSetting?.taxCalculation === 'inclusive';
+  const tax =
+    taxRatePct <= 0
+      ? 0
+      : isInclusive
+        ? taxableAmount - taxableAmount / (1 + taxRatePct / 100)
+        : taxableAmount * (taxRatePct / 100);
+  const total = isInclusive ? taxableAmount : taxableAmount + tax;
+
+  const handleApplyCoupon = () => {
+    const normalized = couponCode.trim().toUpperCase();
+    if (!normalized) return;
+    const found = POS_COUPONS[normalized];
+    if (!found) {
+      toast.error(`Invalid coupon "${normalized}"`);
+      return;
+    }
+    setAppliedCoupon({ code: normalized, ...found });
+    setCouponCode('');
+    toast.success(`Coupon ${normalized} (${found.label}) applied`);
+  };
   const totalItems = cart.reduce((s, c) => s + c.quantity, 0);
 
   return (
@@ -245,68 +334,122 @@ export function PosCheckoutPage() {
             {products.map((p) => {
               const outOfStock = p.stock <= 0;
               const lowStock = p.stock > 0 && p.stock <= p.minStock;
-              const badgeBg = outOfStock ? '#fee2e2' : lowStock ? '#ffedd5' : '#dcfce7';
-              const badgeColor = outOfStock ? '#b91c1c' : lowStock ? '#c2410c' : '#15803d';
+              const badgeBg = outOfStock ? '#fef2f2' : lowStock ? '#fff7ed' : '#f0fdf4';
+              const badgeColor = outOfStock ? '#dc2626' : lowStock ? '#c2410c' : '#15803d';
+              const badgeBorder = outOfStock ? '#fecaca' : lowStock ? '#fed7aa' : '#bbf7d0';
               const badgeText = outOfStock
                 ? 'Out of Stock'
                 : lowStock
-                  ? `Low Stock (${p.stock})`
+                  ? `Low (${p.stock})`
                   : `In Stock (${p.stock})`;
+              const inCartQty = cart.find((c) => c.product.id === p.id)?.quantity ?? 0;
 
               return (
                 <div
                   key={p.id}
+                  onClick={() => {
+                    if (!outOfStock) addToCart(p);
+                  }}
                   style={{
                     backgroundColor: '#ffffff',
                     borderRadius: '14px',
-                    border: '1px solid #eef2ff',
+                    border: inCartQty > 0 ? '1.5px solid #8b5cf6' : '1px solid #e2e8f0',
                     padding: '0.85rem',
-                    boxShadow: '0 4px 12px -4px rgba(15, 23, 42, 0.04)',
+                    boxShadow: inCartQty > 0
+                      ? '0 8px 18px -6px rgba(109, 40, 217, 0.2)'
+                      : '0 2px 8px -2px rgba(15, 23, 42, 0.06)',
                     display: 'flex',
                     flexDirection: 'column',
-                    gap: '0.5rem',
-                    opacity: outOfStock ? 0.65 : 1,
+                    gap: '0.55rem',
+                    opacity: outOfStock ? 0.6 : 1,
+                    cursor: outOfStock ? 'not-allowed' : 'pointer',
+                    transition: 'box-shadow 0.15s ease, border-color 0.15s ease',
                   }}
                 >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem' }}>
+                    <span
+                      style={{
+                        fontSize: '0.7rem',
+                        fontWeight: 600,
+                        color: '#64748b',
+                        backgroundColor: '#f8fafc',
+                        border: '1px solid #e2e8f0',
+                        padding: '0.15rem 0.5rem',
+                        borderRadius: '6px',
+                      }}
+                    >
+                      {p.sku || 'ITEM'}
+                    </span>
+                    {inCartQty > 0 && (
+                      <span
+                        style={{
+                          minWidth: '20px',
+                          height: '20px',
+                          padding: '0 6px',
+                          borderRadius: '999px',
+                          backgroundColor: '#6d28d9',
+                          color: '#ffffff',
+                          fontSize: '0.7rem',
+                          fontWeight: 700,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        {inCartQty}
+                      </span>
+                    )}
+                  </div>
                   <div
+                    title={p.name}
                     style={{
-                      height: '72px',
-                      borderRadius: '10px',
-                      backgroundColor: '#f8fafc',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      color: '#6d28d9',
+                      fontWeight: 600,
+                      fontSize: '0.85rem',
+                      color: '#0f172a',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
                     }}
                   >
-                    <Package size={28} />
-                  </div>
-                  <div style={{ fontWeight: 600, fontSize: '0.85rem', color: '#111827', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {p.name}
                   </div>
-                  <div style={{ fontWeight: 700, fontSize: '0.92rem', color: '#111827' }}>
+                  <div style={{ fontWeight: 700, fontSize: '0.95rem', color: '#0f172a' }}>
                     {formatCurrency(p.sellingPrice, currency)}
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 'auto' }}>
-                    <span style={{ fontSize: '0.7rem', fontWeight: 600, padding: '0.18rem 0.5rem', borderRadius: '6px', backgroundColor: badgeBg, color: badgeColor }}>
+                    <span
+                      style={{
+                        fontSize: '0.68rem',
+                        fontWeight: 600,
+                        padding: '0.16rem 0.5rem',
+                        borderRadius: '999px',
+                        backgroundColor: badgeBg,
+                        border: `1px solid ${badgeBorder}`,
+                        color: badgeColor,
+                      }}
+                    >
                       {badgeText}
                     </span>
                     <button
                       type="button"
                       disabled={outOfStock}
-                      onClick={() => addToCart(p)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        addToCart(p);
+                      }}
                       aria-label={`Add ${p.name}`}
                       style={{
-                        width: '26px',
-                        height: '26px',
-                        borderRadius: '7px',
-                        border: '1px solid #c4b5fd',
-                        backgroundColor: '#f5f3ff',
-                        color: '#6d28d9',
+                        width: '28px',
+                        height: '28px',
+                        borderRadius: '8px',
+                        border: 'none',
+                        backgroundColor: outOfStock ? '#e2e8f0' : '#6d28d9',
+                        color: outOfStock ? '#94a3b8' : '#ffffff',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
                         cursor: outOfStock ? 'not-allowed' : 'pointer',
+                        boxShadow: outOfStock ? 'none' : '0 2px 5px rgba(109, 40, 217, 0.25)',
                       }}
                     >
                       <Plus size={14} />
@@ -408,12 +551,6 @@ export function PosCheckoutPage() {
             </div>
           </div>
 
-          {successMsg && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', padding: '0.6rem 0.85rem', borderRadius: '10px', backgroundColor: '#dcfce7', color: '#15803d', fontSize: '0.84rem', fontWeight: 600 }}>
-              <CheckCircle2 size={16} /> {successMsg}
-            </div>
-          )}
-
           <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: '0.5rem', overflowY: 'auto' }}>
             {cart.length === 0 ? (
               <div style={{ padding: '2rem 0', textAlign: 'center', color: '#9ca3af', fontSize: '0.84rem' }}>
@@ -447,17 +584,72 @@ export function PosCheckoutPage() {
             )}
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.4rem 0.65rem', borderRadius: '8px', border: '1px solid #e5e7eb', backgroundColor: '#f8fafc', fontSize: '0.8rem' }}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', color: '#4b5563', fontWeight: 500 }}>
-              <Tag size={14} color="#6d28d9" /> Discount
-            </span>
-            <input
-              type="number"
-              min="0"
-              value={discount}
-              onChange={(e) => setDiscount(Math.max(0, Number(e.target.value) || 0))}
-              style={{ width: '75px', textAlign: 'right', border: '1px solid #e5e7eb', borderRadius: '6px', padding: '0.2rem 0.45rem', fontSize: '0.82rem', backgroundColor: '#fff' }}
-            />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.4rem 0.65rem', borderRadius: '8px', border: '1px solid #e5e7eb', backgroundColor: '#f8fafc', fontSize: '0.8rem' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', color: '#4b5563', fontWeight: 500 }}>
+                <Tag size={14} color="#6d28d9" /> Discount
+              </span>
+              <input
+                type="number"
+                min="0"
+                value={discount}
+                onChange={(e) => setDiscount(Math.max(0, Number(e.target.value) || 0))}
+                style={{ width: '75px', textAlign: 'right', border: '1px solid #e5e7eb', borderRadius: '6px', padding: '0.2rem 0.45rem', fontSize: '0.82rem', backgroundColor: '#fff' }}
+              />
+            </div>
+
+            {appliedCoupon ? (
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.4rem 0.65rem', borderRadius: '8px', border: '1px solid #bbf7d0', backgroundColor: '#f0fdf4', fontSize: '0.78rem' }}>
+                <span style={{ color: '#166534', fontWeight: 600 }}>
+                  Coupon: {appliedCoupon.code} ({appliedCoupon.label})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAppliedCoupon(null);
+                    toast.info('Coupon removed');
+                  }}
+                  style={{ background: 'none', border: 'none', color: '#dc2626', fontWeight: 600, fontSize: '0.75rem', cursor: 'pointer' }}
+                >
+                  Remove
+                </button>
+              </div>
+            ) : (
+              <div style={{ display: 'flex', gap: '0.4rem' }}>
+                <input
+                  type="text"
+                  value={couponCode}
+                  onChange={(e) => setCouponCode(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleApplyCoupon();
+                    }
+                  }}
+                  placeholder="Coupon code (e.g. SAVE10)"
+                  className="input-field"
+                  style={{ flex: 1, padding: '0.4rem 0.65rem', fontSize: '0.8rem' }}
+                />
+                <button
+                  type="button"
+                  onClick={handleApplyCoupon}
+                  disabled={!couponCode.trim()}
+                  style={{
+                    padding: '0.4rem 0.8rem',
+                    borderRadius: '8px',
+                    border: '1px solid #c4b5fd',
+                    backgroundColor: '#f5f3ff',
+                    color: '#6d28d9',
+                    fontSize: '0.78rem',
+                    fontWeight: 600,
+                    cursor: couponCode.trim() ? 'pointer' : 'not-allowed',
+                    opacity: couponCode.trim() ? 1 : 0.6,
+                  }}
+                >
+                  Apply
+                </button>
+              </div>
+            )}
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', fontSize: '0.8rem', borderTop: '1px solid #f1f5f9', paddingTop: '0.5rem' }}>
@@ -467,10 +659,10 @@ export function PosCheckoutPage() {
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', color: '#4b5563' }}>
               <span>Discount</span>
-              <span style={{ fontWeight: 600, color: '#16a34a' }}>-{formatCurrency(discount, currency)}</span>
+              <span style={{ fontWeight: 600, color: '#16a34a' }}>-{formatCurrency(totalDiscount, currency)}</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', color: '#4b5563' }}>
-              <span>Tax (10%)</span>
+              <span>Tax ({taxRatePct}%{isInclusive ? ' incl.' : ''})</span>
               <span style={{ fontWeight: 600, color: '#111827' }}>{formatCurrency(tax, currency)}</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.35rem', paddingTop: '0.6rem', borderTop: '1px solid #e5e7eb' }}>
@@ -531,6 +723,8 @@ export function PosCheckoutPage() {
                 ]);
                 setCart([]);
                 setDiscount(0);
+      setCouponCode('');
+      setAppliedCoupon(null);
               }}
               style={{
                 display: 'flex',
@@ -578,42 +772,232 @@ export function PosCheckoutPage() {
       </div>
       {/* Add Customer Modal */}
       {addCustomerOpen && (
-        <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(15, 23, 42, 0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: '1rem' }}>
-          <div style={{ width: '100%', maxWidth: '380px', backgroundColor: '#ffffff', borderRadius: '16px', padding: '1.35rem', boxShadow: '0 25px 50px -12px rgba(15, 23, 42, 0.25)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-              <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 700 }}>Add Customer</h3>
-              <button type="button" onClick={() => setAddCustomerOpen(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#6b7280' }}>
-                <X size={18} />
+        <div
+          onClick={() => setAddCustomerOpen(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.5)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 50,
+            padding: '1rem',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: '420px',
+              backgroundColor: '#ffffff',
+              borderRadius: '16px',
+              border: '1px solid #e2e8f0',
+              boxShadow: '0 25px 50px -12px rgba(15, 23, 42, 0.25)',
+              overflow: 'hidden',
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'flex-start',
+                padding: '1.25rem 1.35rem 1rem',
+                borderBottom: '1px solid #f1f5f9',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                <div
+                  style={{
+                    width: '38px',
+                    height: '38px',
+                    borderRadius: '10px',
+                    backgroundColor: '#f5f3ff',
+                    border: '1px solid #ddd6fe',
+                    color: '#6d28d9',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  <User size={18} />
+                </div>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, color: '#0f172a' }}>
+                    Add Customer
+                  </h3>
+                  <p style={{ margin: '0.15rem 0 0', fontSize: '0.78rem', color: '#64748b' }}>
+                    Add a customer to select for this checkout
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAddCustomerOpen(false)}
+                aria-label="Close modal"
+                style={{
+                  background: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: '8px',
+                  width: '30px',
+                  height: '30px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  color: '#64748b',
+                }}
+              >
+                <X size={16} />
               </button>
             </div>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                const trimmed = newCustomerName.trim();
-                if (!trimmed) return;
-                if (!customers.includes(trimmed)) {
-                  setCustomers((prev) => [...prev, trimmed]);
-                }
-                setCustomerName(trimmed);
-                setNewCustomerName('');
-                setAddCustomerOpen(false);
+                const trimmedName = newCustomerName.trim();
+                const trimmedPhone = newCustomerPhone.trim();
+                const trimmedEmail = newCustomerEmail.trim();
+                if (!trimmedName || !trimmedPhone) return;
+                createCustomerMutation.mutate({
+                  name: trimmedName,
+                  phone: trimmedPhone,
+                  email: trimmedEmail || undefined,
+                });
               }}
-              style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}
             >
-              <input
-                type="text"
-                required
-                value={newCustomerName}
-                onChange={(e) => setNewCustomerName(e.target.value)}
-                placeholder="Customer full name"
-                className="input-field"
-              />
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.65rem' }}>
-                <button type="button" onClick={() => setAddCustomerOpen(false)} style={{ padding: '0.55rem 0.95rem', borderRadius: '8px', border: '1px solid #e5e7eb', background: '#fff', cursor: 'pointer' }}>
+              <div style={{ padding: '1.25rem 1.35rem', display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                  <label
+                    htmlFor="pos-new-customer-name"
+                    style={{ fontSize: '0.8rem', fontWeight: 600, color: '#334155' }}
+                  >
+                    Customer Full Name <span style={{ color: '#ef4444' }}>*</span>
+                  </label>
+                  <div style={{ position: 'relative' }}>
+                    <User
+                      size={15}
+                      style={{
+                        position: 'absolute',
+                        left: '0.85rem',
+                        top: '50%',
+                        transform: 'translateY(-50%)',
+                        color: '#94a3b8',
+                      }}
+                    />
+                    <input
+                      id="pos-new-customer-name"
+                      type="text"
+                      required
+                      autoFocus
+                      value={newCustomerName}
+                      onChange={(e) => setNewCustomerName(e.target.value)}
+                      placeholder="e.g. John Doe"
+                      className="input-field"
+                      style={{ paddingLeft: '2.35rem' }}
+                    />
+                  </div>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                  <label
+                    htmlFor="pos-new-customer-phone"
+                    style={{ fontSize: '0.8rem', fontWeight: 600, color: '#334155' }}
+                  >
+                    Phone Number <span style={{ color: '#ef4444' }}>*</span>
+                  </label>
+                  <div style={{ position: 'relative' }}>
+                    <Phone
+                      size={15}
+                      style={{
+                        position: 'absolute',
+                        left: '0.85rem',
+                        top: '50%',
+                        transform: 'translateY(-50%)',
+                        color: '#94a3b8',
+                      }}
+                    />
+                    <input
+                      id="pos-new-customer-phone"
+                      type="tel"
+                      required
+                      value={newCustomerPhone}
+                      onChange={(e) => setNewCustomerPhone(e.target.value)}
+                      placeholder="e.g. +1 555 012 3456"
+                      className="input-field"
+                      style={{ paddingLeft: '2.35rem' }}
+                    />
+                  </div>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                  <label
+                    htmlFor="pos-new-customer-email"
+                    style={{ fontSize: '0.8rem', fontWeight: 600, color: '#334155' }}
+                  >
+                    Email
+                  </label>
+                  <div style={{ position: 'relative' }}>
+                    <Mail
+                      size={15}
+                      style={{
+                        position: 'absolute',
+                        left: '0.85rem',
+                        top: '50%',
+                        transform: 'translateY(-50%)',
+                        color: '#94a3b8',
+                      }}
+                    />
+                    <input
+                      id="pos-new-customer-email"
+                      type="email"
+                      value={newCustomerEmail}
+                      onChange={(e) => setNewCustomerEmail(e.target.value)}
+                      placeholder="e.g. john@example.com"
+                      className="input-field"
+                      style={{ paddingLeft: '2.35rem' }}
+                    />
+                  </div>
+                </div>
+              </div>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'flex-end',
+                  gap: '0.65rem',
+                  padding: '0.95rem 1.35rem',
+                  backgroundColor: '#f8fafc',
+                  borderTop: '1px solid #f1f5f9',
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setAddCustomerOpen(false)}
+                  style={{
+                    padding: '0.55rem 1rem',
+                    borderRadius: '8px',
+                    border: '1px solid #e2e8f0',
+                    background: '#ffffff',
+                    color: '#475569',
+                    fontSize: '0.84rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
                   Cancel
                 </button>
-                <button type="submit" className="btn-primary" style={{ width: 'auto', padding: '0.55rem 1.15rem' }}>
-                  Add
+                <button
+                  type="submit"
+                  disabled={!newCustomerName.trim() || !newCustomerPhone.trim()}
+                  className="btn-primary"
+                  style={{
+                    width: 'auto',
+                    padding: '0.55rem 1.2rem',
+                    fontSize: '0.84rem',
+                    opacity: newCustomerName.trim() && newCustomerPhone.trim() ? 1 : 0.6,
+                    cursor: newCustomerName.trim() && newCustomerPhone.trim() ? 'pointer' : 'not-allowed',
+                  }}
+                >
+                  Add Customer
                 </button>
               </div>
             </form>

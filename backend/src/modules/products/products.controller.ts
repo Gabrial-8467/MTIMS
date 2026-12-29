@@ -1,5 +1,6 @@
 import type { Response } from 'express';
 import type { AuthenticatedRequest } from '../../middlewares/auth.middleware.js';
+import { resolveBranchContext } from '../../utils/branch-context.js';
 import {
   assertTenantAccess,
   bulkImportProducts,
@@ -28,20 +29,20 @@ async function resolveTenantId(req: AuthenticatedRequest, res: Response): Promis
 }
 
 export async function getProducts(req: AuthenticatedRequest, res: Response): Promise<void> {
-  const tenantId = await resolveTenantId(req, res);
-  if (!tenantId) return;
+  const ctx = await resolveBranchContext(req, res);
+  if (!ctx) return;
 
   const search = typeof req.query.search === 'string' ? req.query.search : undefined;
-  const products = await listProducts(tenantId, search);
+  const products = await listProducts(ctx.tenantId, search, ctx.branchId);
   res.json({ products });
 }
 
 export async function addProduct(req: AuthenticatedRequest, res: Response): Promise<void> {
-  const tenantId = await resolveTenantId(req, res);
-  if (!tenantId) return;
+  const ctx = await resolveBranchContext(req, res);
+  if (!ctx) return;
 
   try {
-    const product = await createProduct(tenantId, req.body);
+    const product = await createProduct(ctx.tenantId, req.body, ctx.branchId);
     res.status(201).json({ product });
   } catch {
     res.status(409).json({ message: 'Product with this SKU already exists' });

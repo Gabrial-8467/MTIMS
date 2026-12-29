@@ -38,16 +38,33 @@ export async function seedProducts(
     },
   ];
 
+  const mainBranch = await prisma.branch.findFirst({
+    where: { tenantId, isDefault: true },
+    select: { id: true },
+  });
+
   for (const p of sampleProducts) {
-    await prisma.product.upsert({
+    const product = await prisma.product.upsert({
       where: { tenantId_sku: { tenantId, sku: p.sku } },
-      update: { categoryId: p.categoryId },
+      update: {
+        categoryId: p.categoryId,
+        ...(mainBranch ? { branchId: mainBranch.id } : {}),
+      },
       create: {
         tenantId,
+        ...(mainBranch ? { branchId: mainBranch.id } : {}),
         ...p,
       },
     });
+
+    if (mainBranch) {
+      await prisma.branchStock.upsert({
+        where: { branchId_productId: { branchId: mainBranch.id, productId: product.id } },
+        update: { quantity: p.stock },
+        create: { branchId: mainBranch.id, productId: product.id, quantity: p.stock },
+      });
+    }
   }
 
-  console.log('Seeded 3 products for tenant:', tenantId);
+  console.log('Seeded 3 products for main branch:', mainBranch?.id ?? tenantId);
 }

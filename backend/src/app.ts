@@ -13,6 +13,14 @@ import { inventoryRouter } from './modules/inventory/inventory.routes.js';
 import { stockTransfersRouter } from './modules/stock-transfers/stock-transfers.routes.js';
 import { stockAdjustmentsRouter } from './modules/stock-adjustments/stock-adjustments.routes.js';
 import { salesRouter } from './modules/sales/sales.routes.js';
+import { purchasesRouter } from './modules/purchases/purchases.routes.js';
+import { customersRouter } from './modules/customers/customers.routes.js';
+import { suppliersRouter } from './modules/suppliers/suppliers.routes.js';
+import { branchesRouter } from './modules/branches/branches.routes.js';
+import { employeesRouter } from './modules/employees/employees.routes.js';
+import { rolesRouter } from './modules/roles/roles.routes.js';
+import { taxRouter } from './modules/tax/tax.routes.js';
+import { billingRouter } from './modules/billing/billing.routes.js';
 
 dotenv.config();
 
@@ -56,5 +64,13 @@ app.use('/api/v1/inventory', inventoryRouter);
 app.use('/api/v1/stock-transfers', stockTransfersRouter);
 app.use('/api/v1/stock-adjustments', stockAdjustmentsRouter);
 app.use('/api/v1/sales', salesRouter);
+app.use('/api/v1/purchases', purchasesRouter);
+app.use('/api/v1/customers', customersRouter);
+app.use('/api/v1/suppliers', suppliersRouter);
+app.use('/api/v1/branches', branchesRouter);
+app.use('/api/v1/employees', employeesRouter);
+app.use('/api/v1/roles', rolesRouter);
+app.use('/api/v1/tax', taxRouter);
+app.use('/api/v1/billing', billingRouter);
 
 export default app;

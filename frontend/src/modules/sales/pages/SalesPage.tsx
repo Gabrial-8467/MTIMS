@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ShoppingCart,
-  Plus,
   DollarSign,
   CheckCircle2,
   Trash2,
@@ -188,27 +187,6 @@ export function SalesPage() {
               display: 'flex',
               alignItems: 'center',
               gap: '0.4rem',
-              padding: '0.58rem 1rem',
-              backgroundColor: '#ffffff',
-              border: '1px solid #7c3aed',
-              borderRadius: '10px',
-              fontWeight: 600,
-              fontSize: '0.86rem',
-              color: '#6d28d9',
-            }}
-          >
-            <ShoppingCart size={15} /> Open POS
-          </Link>
-          <button
-            type="button"
-            onClick={() => {
-              setFormError(null);
-              setModalOpen(true);
-            }}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.4rem',
               padding: '0.6rem 1.15rem',
               background: 'linear-gradient(90deg, #7c3aed, #6d28d9)',
               color: '#ffffff',
@@ -216,12 +194,11 @@ export function SalesPage() {
               borderRadius: '10px',
               fontWeight: 600,
               fontSize: '0.86rem',
-              cursor: 'pointer',
               boxShadow: '0 6px 16px -4px rgba(109, 40, 217, 0.35)',
             }}
           >
-            <Plus size={16} /> New Sale
-          </button>
+            <ShoppingCart size={15} /> Open POS
+          </Link>
         </div>
       </div>
 

@@ -18,6 +18,13 @@ import { WarehousesPage } from '../../modules/warehouses/pages/WarehousesPage';
 import { StockTransfersPage } from '../../modules/stock-transfers/pages/StockTransfersPage';
 import { StockAdjustmentsPage } from '../../modules/stock-adjustments/pages/StockAdjustmentsPage';
 import { SalesPage } from '../../modules/sales/pages/SalesPage';
+import { PurchasesPage } from '../../modules/purchases/pages/PurchasesPage';
+import { CustomersPage } from '../../modules/customers/pages/CustomersPage';
+import { SuppliersPage } from '../../modules/suppliers/pages/SuppliersPage';
+import { ReportsPage } from '../../modules/reports/pages/ReportsPage';
+import { BranchesPage } from '../../modules/branches/pages/BranchesPage';
+import { EmployeesPage } from '../../modules/employees/pages/EmployeesPage';
+import { SettingsPage } from '../../modules/settings/pages/SettingsPage';
 import { PosCheckoutPage } from '../../modules/pos/pages/PosCheckoutPage';
 
 function ComingSoon({ title }: { title: string }) {
@@ -66,16 +73,16 @@ export function AppRouter() {
               <Route path="stock-transfers" element={<StockTransfersPage />} />
               <Route path="stock-adjustments" element={<StockAdjustmentsPage />} />
               <Route path="sales" element={<SalesPage />} />
-              <Route path="purchases" element={<ComingSoon title="Purchases" />} />
-              <Route path="suppliers" element={<ComingSoon title="Suppliers" />} />
-              <Route path="customers" element={<ComingSoon title="Customers" />} />
+              <Route path="purchases" element={<PurchasesPage />} />
+              <Route path="suppliers" element={<SuppliersPage />} />
+              <Route path="customers" element={<CustomersPage />} />
               <Route path="returns" element={<ComingSoon title="Returns" />} />
-              <Route path="employees" element={<ComingSoon title="Employees" />} />
+              <Route path="employees" element={<EmployeesPage />} />
               <Route path="roles" element={<ComingSoon title="Roles" />} />
-              <Route path="branches" element={<ComingSoon title="Branches" />} />
-              <Route path="reports" element={<ComingSoon title="Reports" />} />
+              <Route path="branches" element={<BranchesPage />} />
+              <Route path="reports" element={<ReportsPage />} />
               <Route path="subscription" element={<ComingSoon title="Subscription" />} />
-              <Route path="settings" element={<ComingSoon title="Settings" />} />
+              <Route path="settings" element={<SettingsPage />} />
             </Route>
 
             <Route path={PATHS.POS.ROOT} element={<DashboardLayout />}>

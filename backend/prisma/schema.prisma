@@ -65,12 +65,23 @@ model Tenant {
   stockTransfers      StockTransfer[]
   stockAdjustments    StockAdjustment[]
   sales               Sale[]
+  purchases           Purchase[]
+  customers           Customer[]
+  suppliers           Supplier[]
+  employees           Employee[]
+  roles               Role[]
+  taxSetting          TaxSetting?
+  taxRates            TaxRate[]
+  subscription        Subscription?
+  billingInvoices     BillingInvoice[]
 }
 
 model Warehouse {
   id        String   @id @default(uuid())
   tenantId  String
   tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branchId  String?
+  branch    Branch?  @relation(fields: [branchId], references: [id], onDelete: SetNull)
   name      String
   code      String
   location  String   @default("")
@@ -91,6 +102,8 @@ model Category {
   id        String    @id @default(uuid())
   tenantId  String
   tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branchId  String?
+  branch    Branch?   @relation(fields: [branchId], references: [id], onDelete: SetNull)
   name      String
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -106,6 +119,8 @@ model Product {
   id           String    @id @default(uuid())
   tenantId     String
   tenant       Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branchId     String?
+  branch       Branch?   @relation(fields: [branchId], references: [id], onDelete: SetNull)
   categoryId   String?
   category     Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   name         String
@@ -122,6 +137,8 @@ model Product {
   transfers    StockTransfer[]
   adjustments  StockAdjustment[]
   saleItems    SaleItem[]
+  purchaseItems PurchaseItem[]
+  branchStocks  BranchStock[]
 
   @@unique([tenantId, sku])
   @@index([tenantId])
@@ -139,6 +156,8 @@ model StockTransfer {
   id              String         @id @default(uuid())
   tenantId        String
   tenant          Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branchId        String?
+  branch          Branch?        @relation(fields: [branchId], references: [id], onDelete: SetNull)
   reference       String
   fromWarehouseId String
   fromWarehouse   Warehouse      @relation("TransferFrom", fields: [fromWarehouseId], references: [id], onDelete: Cascade)
@@ -166,6 +185,17 @@ model Branch {
   isDefault Boolean  @default(false)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  products  Product[]
+  sales     Sale[]
+  purchases Purchase[]
+  stocks           BranchStock[]
+  categories       Category[]
+  warehouses       Warehouse[]
+  stockAdjustments StockAdjustment[]
+  stockTransfers   StockTransfer[]
+  customers        Customer[]
+  suppliers        Supplier[]
+  employees        Employee[]
 
   @@unique([tenantId, code])
   @@index([tenantId])
@@ -214,6 +244,8 @@ model StockAdjustment {
   id        String         @id @default(uuid())
   tenantId  String
   tenant    Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branchId  String?
+  branch    Branch?        @relation(fields: [branchId], references: [id], onDelete: SetNull)
   reference String
   productId String
   product   Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
@@ -236,6 +268,8 @@ model Sale {
   id           String     @id @default(uuid())
   tenantId     String
   tenant       Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branchId     String?
+  branch       Branch?    @relation(fields: [branchId], references: [id], onDelete: SetNull)
   reference    String
   customerName String     @default("Walk-in Customer")
   totalAmount  Float      @default(0)
@@ -258,4 +292,202 @@ model SaleItem {
   totalPrice Float
 
   @@index([saleId])
+}
+
+enum PurchaseStatus {
+  received
+  pending
+  cancelled
+}
+
+model Purchase {
+  id               String         @id @default(uuid())
+  tenantId         String
+  tenant           Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branchId         String?
+  branch           Branch?        @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  reference        String
+  invoiceNo        String?
+  supplierName     String         @default("Default Supplier")
+  purchaseDate     DateTime       @default(now())
+  expectedDelivery DateTime?
+  paymentTerm      String         @default("Net 30")
+  totalAmount      Float          @default(0)
+  status           PurchaseStatus @default(received)
+  notes            String?
+  createdAt        DateTime       @default(now())
+  items            PurchaseItem[]
+
+  @@index([tenantId])
+}
+
+model PurchaseItem {
+  id         String   @id @default(uuid())
+  purchaseId String
+  purchase   Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  productId  String
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  quantity   Int
+  unitCost   Float
+  taxRate    Float    @default(0)
+  totalCost  Float
+
+  @@index([purchaseId])
+}
+
+model Customer {
+  id        String   @id @default(uuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branchId  String?
+  branch    Branch?  @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  name      String
+  phone     String?
+  email     String?
+  address   String?
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId])
+}
+
+
+model Supplier {
+  id        String   @id @default(uuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branchId  String?
+  branch    Branch?  @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  name      String
+  phone     String?
+  email     String?
+  address   String?
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId])
+}
+
+
+model BranchStock {
+  id        String   @id @default(uuid())
+  branchId  String
+  branch    Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  quantity  Int      @default(0)
+  updatedAt DateTime @updatedAt
+
+  @@unique([branchId, productId])
+  @@index([branchId])
+  @@index([productId])
+}
+
+
+model Employee {
+  id           String   @id @default(uuid())
+  tenantId     String
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branchId     String?
+  branch       Branch?  @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  employeeCode String
+  name         String
+  role         String   @default("Sales")
+  email        String?
+  phone        String?
+  status       String   @default("Active")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([tenantId])
+}
+
+
+model Role {
+  id          String   @id @default(uuid())
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name        String
+  permissions String[] @default([])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
+}
+
+
+enum TaxRegistrationType {
+  GST
+  VAT
+  SALES_TAX
+  EIN
+  NONE
+}
+
+enum TaxCalculationType {
+  exclusive
+  inclusive
+}
+
+model TaxSetting {
+  id                   String              @id @default(uuid())
+  tenantId             String              @unique
+  tenant               Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  registrationType     TaxRegistrationType @default(GST)
+  taxId                String?
+  legalName            String?
+  registeredAddress    String?
+  defaultTaxRateId     String?
+  taxCalculation       TaxCalculationType  @default(exclusive)
+  enableTaxOnSales     Boolean  @default(true)
+  enableTaxOnPurchases Boolean  @default(true)
+  updatedAt            DateTime @updatedAt
+}
+
+model TaxRate {
+  id        String   @id @default(uuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name      String
+  rate      Float
+  type      String   @default("GST")
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId])
+}
+
+
+model Subscription {
+  id              String   @id @default(uuid())
+  tenantId        String   @unique
+  tenant          Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  planName        String   @default("Pro Plan")
+  billingCycle    String   @default("Yearly")
+  status          String   @default("Active")
+  amount          Float    @default(9999)
+  validTill       DateTime
+  nextBillingDate DateTime
+  cardBrand       String?  @default("VISA")
+  cardLast4       String?  @default("4242")
+  cardExpiry      String?  @default("12/2028")
+  updatedAt       DateTime @updatedAt
+}
+
+model BillingInvoice {
+  id           String   @id @default(uuid())
+  tenantId     String
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  invoiceNo    String
+  planName     String
+  billingCycle String
+  amount       Float
+  status       String   @default("Paid")
+  issuedAt     DateTime @default(now())
+
+  @@index([tenantId])
 }

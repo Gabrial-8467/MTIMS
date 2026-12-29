@@ -1,17 +1,21 @@
 import { prisma } from '../../utils/prisma.js';
 import type { CreateWarehouseInput, UpdateWarehouseInput } from './warehouses.validator.js';
 
-export async function listWarehouses(tenantId: string) {
+export async function listWarehouses(tenantId: string, branchId?: string) {
   return prisma.warehouse.findMany({
-    where: { tenantId },
+    where: {
+      tenantId,
+      ...(branchId ? { branchId } : {}),
+    },
     orderBy: { createdAt: 'desc' },
   });
 }
 
-export async function createWarehouse(tenantId: string, input: CreateWarehouseInput) {
+export async function createWarehouse(tenantId: string, input: CreateWarehouseInput, branchId?: string) {
   return prisma.warehouse.create({
     data: {
       tenantId,
+      ...(branchId ? { branchId } : {}),
       name: input.name,
       code: input.code.toUpperCase(),
       location: input.location ?? '',
