@@ -21,6 +21,7 @@ import { employeesRouter } from './modules/employees/employees.routes.js';
 import { rolesRouter } from './modules/roles/roles.routes.js';
 import { taxRouter } from './modules/tax/tax.routes.js';
 import { billingRouter } from './modules/billing/billing.routes.js';
+import { notificationsRouter } from './modules/notifications/notifications.routes.js';
 
 dotenv.config();
 
@@ -72,5 +73,6 @@ app.use('/api/v1/employees', employeesRouter);
 app.use('/api/v1/roles', rolesRouter);
 app.use('/api/v1/tax', taxRouter);
 app.use('/api/v1/billing', billingRouter);
+app.use('/api/v1/notifications', notificationsRouter);
 
 export default app;

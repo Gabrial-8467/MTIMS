@@ -74,6 +74,7 @@ model Tenant {
   taxRates            TaxRate[]
   subscription        Subscription?
   billingInvoices     BillingInvoice[]
+  notificationSetting NotificationSetting?
 }
 
 model Warehouse {
@@ -490,4 +491,16 @@ model BillingInvoice {
   issuedAt     DateTime @default(now())
 
   @@index([tenantId])
+}
+
+
+model NotificationSetting {
+  id           String   @id @default(uuid())
+  tenantId     String   @unique
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  enabled      Boolean  @default(true)
+  emailChannel Boolean  @default(true)
+  inAppChannel Boolean  @default(true)
+  preferences  Json     @default("[]")
+  updatedAt    DateTime @updatedAt
 }

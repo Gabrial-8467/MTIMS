@@ -226,18 +226,6 @@ export function TaxComplianceTab() {
             <Toggle checked={taxOnPurchases} onChange={() => setTaxOnPurchases((v) => !v)} />
           </div>
         </div>
-
-        <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: '0.5rem' }}>
-          <button
-            type="button"
-            disabled={saveSettingsMutation.isPending}
-            onClick={() => saveSettingsMutation.mutate()}
-            className="btn-primary"
-            style={{ width: 'auto', padding: '0.5rem 1.15rem', fontSize: '0.82rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
-          >
-            <Save size={14} /> {saveSettingsMutation.isPending ? 'Saving...' : 'Save Tax Settings'}
-          </button>
-        </div>
       </div>
 
       {/* Tax Rates */}
@@ -304,6 +292,18 @@ export function TaxComplianceTab() {
             </table>
           </div>
         )}
+      </div>
+
+      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+        <button
+          type="button"
+          disabled={saveSettingsMutation.isPending}
+          onClick={() => saveSettingsMutation.mutate()}
+          className="btn-primary"
+          style={{ width: 'auto', padding: '0.55rem 1.25rem', fontSize: '0.84rem', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}
+        >
+          <Save size={15} /> {saveSettingsMutation.isPending ? 'Saving...' : 'Save Tax Settings'}
+        </button>
       </div>
 
       {rateModalOpen && (

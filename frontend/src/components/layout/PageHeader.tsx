@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Home, ChevronRight, Search, Bell, ChevronDown, Package, Tag, Compass } from 'lucide-react';
 import { useAuthStore } from '../../stores/auth.store';
+import { useToastStore } from '../../stores/toast.store';
 import { getProductsApi } from '../../modules/products/api/products.api';
 import { getCategoriesApi } from '../../modules/categories/api/categories.api';
 import { PATHS } from '../../app/router/paths';
@@ -44,6 +45,12 @@ export function PageHeader({
   const user = useAuthStore((s) => s.user);
   const [internalSearch, setInternalSearch] = useState('');
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const history = useToastStore((s) => s.history);
+  const markAllRead = useToastStore((s) => s.markAllRead);
+  const clearHistory = useToastStore((s) => s.clearHistory);
+  const unreadCount = history.filter((h) => !h.read).length;
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   const queryValue = search !== undefined ? search : internalSearch;
@@ -57,7 +64,8 @@ export function PageHeader({
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        inputRef.current?.focus();
+        setSearchOpen(true);
+        setTimeout(() => inputRef.current?.focus(), 0);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -131,16 +139,64 @@ export function PageHeader({
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-        <div style={{ position: 'relative', width: '280px' }}>
+        {!searchOpen ? (
+          <button
+            type="button"
+            aria-label="Open search"
+            onClick={() => {
+              setSearchOpen(true);
+              setTimeout(() => inputRef.current?.focus(), 0);
+            }}
+            style={{
+              width: '36px',
+              height: '36px',
+              borderRadius: '10px',
+              backgroundColor: '#f8fafc',
+              border: '1px solid #e5e7eb',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+            }}
+          >
+            <Search size={16} color="#374151" />
+          </button>
+        ) : (
+        <div
+          style={{
+            position: 'relative',
+            width: '280px',
+            animation: 'searchBarExpand 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+            transformOrigin: 'right center',
+          }}
+        >
+          <style>{`
+            @keyframes searchBarExpand {
+              from {
+                opacity: 0.4;
+                transform: scaleX(0.25);
+              }
+              to {
+                opacity: 1;
+                transform: scaleX(1);
+              }
+            }
+          `}</style>
           <Search size={15} style={{ position: 'absolute', left: '0.8rem', top: '50%', transform: 'translateY(-50%)', color: '#6b7280' }} />
           <input
             ref={inputRef}
             type="text"
+            autoFocus
             value={queryValue}
             onFocus={() => {
               if (trimmed.length >= 2) setDropdownOpen(true);
             }}
-            onBlur={() => setTimeout(() => setDropdownOpen(false), 150)}
+            onBlur={() =>
+              setTimeout(() => {
+                setDropdownOpen(false);
+                if (!queryValue.trim()) setSearchOpen(false);
+              }, 150)
+            }
             onChange={(e) => setQueryValue(e.target.value)}
             placeholder={searchPlaceholder}
             className="input-field"
@@ -291,26 +347,135 @@ export function PageHeader({
             </div>
           )}
         </div>
+        )}
 
-        <button
-          type="button"
-          aria-label="Notifications"
-          style={{
-            width: '36px',
-            height: '36px',
-            borderRadius: '10px',
-            backgroundColor: '#f8fafc',
-            border: '1px solid #e5e7eb',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            position: 'relative',
-            cursor: 'pointer',
-          }}
-        >
-          <Bell size={16} color="#374151" />
-          <span style={{ position: 'absolute', top: '7px', right: '8px', width: '7px', height: '7px', borderRadius: '999px', backgroundColor: '#7c3aed' }} />
-        </button>
+        <div style={{ position: 'relative' }}>
+          <button
+            type="button"
+            aria-label="Notifications"
+            onClick={() => {
+              setNotifOpen((o) => {
+                if (!o && unreadCount > 0) markAllRead();
+                return !o;
+              });
+            }}
+            style={{
+              width: '36px',
+              height: '36px',
+              borderRadius: '10px',
+              backgroundColor: notifOpen ? '#f5f3ff' : '#f8fafc',
+              border: notifOpen ? '1px solid #c4b5fd' : '1px solid #e5e7eb',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              position: 'relative',
+              cursor: 'pointer',
+            }}
+          >
+            <Bell size={16} color={notifOpen ? '#6d28d9' : '#374151'} />
+            {unreadCount > 0 && (
+              <span
+                style={{
+                  position: 'absolute',
+                  top: '5px',
+                  right: '5px',
+                  minWidth: '14px',
+                  height: '14px',
+                  padding: '0 3px',
+                  borderRadius: '999px',
+                  backgroundColor: '#7c3aed',
+                  color: '#ffffff',
+                  fontSize: '0.62rem',
+                  fontWeight: 700,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                {unreadCount > 9 ? '9+' : unreadCount}
+              </span>
+            )}
+          </button>
+
+          {notifOpen && (
+            <div
+              style={{
+                position: 'absolute',
+                top: 'calc(100% + 8px)',
+                right: 0,
+                width: '320px',
+                backgroundColor: '#ffffff',
+                border: '1px solid #e5e7eb',
+                borderRadius: '12px',
+                boxShadow: '0 14px 30px rgba(15, 23, 42, 0.14)',
+                zIndex: 50,
+                overflow: 'hidden',
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  padding: '0.65rem 0.85rem',
+                  borderBottom: '1px solid #f1f5f9',
+                }}
+              >
+                <span style={{ fontWeight: 700, fontSize: '0.84rem', color: '#0f172a' }}>
+                  Notifications ({history.length})
+                </span>
+                {history.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={clearHistory}
+                    style={{ background: 'none', border: 'none', fontSize: '0.72rem', fontWeight: 600, color: '#6d28d9', cursor: 'pointer' }}
+                  >
+                    Clear all
+                  </button>
+                )}
+              </div>
+              <div style={{ maxHeight: '280px', overflowY: 'auto' }}>
+                {history.length === 0 ? (
+                  <div style={{ padding: '1.5rem', textAlign: 'center', color: '#94a3b8', fontSize: '0.8rem' }}>
+                    No notifications yet.
+                  </div>
+                ) : (
+                  history.map((n) => (
+                    <div
+                      key={n.id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'flex-start',
+                        gap: '0.6rem',
+                        padding: '0.65rem 0.85rem',
+                        borderBottom: '1px solid #f8fafc',
+                        fontSize: '0.8rem',
+                      }}
+                    >
+                      <span
+                        style={{
+                          width: '8px',
+                          height: '8px',
+                          borderRadius: '999px',
+                          marginTop: '5px',
+                          flexShrink: 0,
+                          backgroundColor:
+                            n.variant === 'success' ? '#16a34a' : n.variant === 'error' ? '#dc2626' : '#2563eb',
+                        }}
+                      />
+                      <div style={{ flex: 1 }}>
+                        <div style={{ color: '#0f172a', fontWeight: 500, lineHeight: 1.35 }}>{n.message}</div>
+                        <div style={{ fontSize: '0.68rem', color: '#94a3b8', marginTop: '0.15rem' }}>
+                          {new Date(n.createdAt).toLocaleTimeString()}
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+        </div>
 
         <div
           style={{

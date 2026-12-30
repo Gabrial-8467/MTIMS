@@ -25,6 +25,7 @@ import { ReportsPage } from '../../modules/reports/pages/ReportsPage';
 import { BranchesPage } from '../../modules/branches/pages/BranchesPage';
 import { EmployeesPage } from '../../modules/employees/pages/EmployeesPage';
 import { SettingsPage } from '../../modules/settings/pages/SettingsPage';
+import { SubscriptionPage } from '../../modules/subscription/pages/SubscriptionPage';
 import { PosCheckoutPage } from '../../modules/pos/pages/PosCheckoutPage';
 
 function ComingSoon({ title }: { title: string }) {
@@ -81,7 +82,7 @@ export function AppRouter() {
               <Route path="roles" element={<ComingSoon title="Roles" />} />
               <Route path="branches" element={<BranchesPage />} />
               <Route path="reports" element={<ReportsPage />} />
-              <Route path="subscription" element={<ComingSoon title="Subscription" />} />
+              <Route path="subscription" element={<SubscriptionPage />} />
               <Route path="settings" element={<SettingsPage />} />
             </Route>
 

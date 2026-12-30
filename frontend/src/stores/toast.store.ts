@@ -8,18 +8,51 @@ export interface ToastItem {
   variant: ToastVariant;
 }
 
+export interface NotificationEntry extends ToastItem {
+  createdAt: number;
+  read: boolean;
+}
+
 interface ToastState {
   toasts: ToastItem[];
+  history: NotificationEntry[];
   addToast: (message: string, variant?: ToastVariant, durationMs?: number) => void;
   dismissToast: (id: string) => void;
+  markAllRead: () => void;
+  clearHistory: () => void;
+}
+
+const notificationAudio =
+  typeof Audio !== 'undefined' ? new Audio('/notification.wav') : null;
+if (notificationAudio) {
+  notificationAudio.preload = 'auto';
+  notificationAudio.volume = 0.8;
+}
+
+function playNotificationSound() {
+  try {
+    if (!notificationAudio) return;
+    notificationAudio.currentTime = 0;
+    const playPromise = notificationAudio.play();
+    if (playPromise) {
+      void playPromise.catch((err) => {
+        console.warn('Notification sound blocked or failed:', err);
+      });
+    }
+  } catch (err) {
+    console.warn('Notification sound error:', err);
+  }
 }
 
 export const useToastStore = create<ToastState>((set) => ({
   toasts: [],
+  history: [],
   addToast: (message, variant = 'info', durationMs = 3500) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    playNotificationSound();
     set((state) => ({
       toasts: [...state.toasts.slice(-4), { id, message, variant }],
+      history: [{ id, message, variant, createdAt: Date.now(), read: false }, ...state.history].slice(0, 20),
     }));
     if (durationMs > 0) {
       setTimeout(() => {
@@ -33,6 +66,11 @@ export const useToastStore = create<ToastState>((set) => ({
     set((state) => ({
       toasts: state.toasts.filter((t) => t.id !== id),
     })),
+  markAllRead: () =>
+    set((state) => ({
+      history: state.history.map((h) => ({ ...h, read: true })),
+    })),
+  clearHistory: () => set({ history: [] }),
 }));
 
 export const toast = {

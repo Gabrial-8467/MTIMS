@@ -157,7 +157,6 @@ export function PosCheckoutPage() {
       setDiscount(0);
       setCouponCode('');
       setAppliedCoupon(null);
-      toast.success('Sale completed!');
     },
     onError: (err: unknown) => {
       const msg = err instanceof Error ? err.message : 'Failed to complete sale';

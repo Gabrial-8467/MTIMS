@@ -51,12 +51,29 @@ export function ToastContainer() {
       <style>{`
         @keyframes toastSlideIn {
           0% {
-            opacity: 0.4;
+            opacity: 0.65;
             clip-path: inset(0 100% 0 0 round 12px);
           }
           100% {
             opacity: 1;
             clip-path: inset(0 0% 0 0 round 12px);
+          }
+        }
+        @keyframes ninjaScrollRoll {
+          0% {
+            left: 0%;
+            opacity: 1;
+            transform: translateX(-50%) rotate(0deg);
+          }
+          85% {
+            left: 100%;
+            opacity: 1;
+            transform: translateX(-50%) rotate(540deg);
+          }
+          100% {
+            left: 102%;
+            opacity: 0;
+            transform: translateX(-50%) rotate(600deg);
           }
         }
         @keyframes toastProgress {
@@ -115,7 +132,7 @@ export function ToastContainer() {
                 opacity: isStacked && idx > 3 ? 0 : 1,
                 transition:
                   'margin-top 0.45s cubic-bezier(0.16, 1, 0.3, 1), transform 0.45s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.38s ease',
-                animation: idx === 0 ? 'toastSlideIn 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards' : undefined,
+                animation: idx === 0 ? 'toastSlideIn 1.25s cubic-bezier(0.22, 1, 0.36, 1) forwards' : undefined,
               }}
             >
               <div
@@ -180,6 +197,23 @@ export function ToastContainer() {
                 <X size={13} />
               </button>
 
+              {idx === 0 && (
+                <div
+                  aria-hidden="true"
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    bottom: 0,
+                    width: '10px',
+                    background: 'linear-gradient(90deg, #4c1d95 0%, #8b5cf6 50%, #4c1d95 100%)',
+                    borderRadius: '999px',
+                    boxShadow: '0 0 10px rgba(109, 40, 217, 0.45)',
+                    pointerEvents: 'none',
+                    zIndex: 5,
+                    animation: 'ninjaScrollRoll 1.25s cubic-bezier(0.22, 1, 0.36, 1) forwards',
+                  }}
+                />
+              )}
               <div
                 style={{
                   position: 'absolute',

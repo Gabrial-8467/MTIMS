@@ -7,7 +7,6 @@ import {
   Truck,
   FileText,
   Bell,
-  CreditCard,
   Upload,
   Trash2,
   Save,
@@ -22,7 +21,7 @@ import { useTenantStore } from '../../../stores/tenant.store';
 import { toast } from '../../../stores/toast.store';
 import { UsersRolesTab } from '../components/UsersRolesTab';
 import { TaxComplianceTab } from '../components/TaxComplianceTab';
-import { BillingTab } from '../components/BillingTab';
+import { NotificationsTab } from '../components/NotificationsTab';
 
 const SETTINGS_TABS = [
   { id: 'business', label: 'Business Profile', icon: Store },
@@ -32,7 +31,6 @@ const SETTINGS_TABS = [
   { id: 'purchases', label: 'Purchases', icon: Truck },
   { id: 'tax', label: 'Tax & Compliance', icon: FileText },
   { id: 'notifications', label: 'Notifications', icon: Bell },
-  { id: 'billing', label: 'Billing & Subscription', icon: CreditCard },
 ] as const;
 
 type SettingsTabId = (typeof SETTINGS_TABS)[number]['id'];
@@ -52,8 +50,6 @@ export function SettingsPage() {
   const logoStorageKey = `mtims_business_logo_${activeTenant?.id ?? 'default'}`;
   const [logoUrl, setLogoUrl] = useState<string | null>(() => localStorage.getItem(logoStorageKey));
   const logoInputRef = useRef<HTMLInputElement | null>(null);
-  const [lowStockAlert, setLowStockAlert] = useState(true);
-  const [emailNotif, setEmailNotif] = useState(true);
 
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
@@ -327,25 +323,8 @@ export function SettingsPage() {
 
           {activeTab === 'users' && <UsersRolesTab />}
           {activeTab === 'tax' && <TaxComplianceTab />}
-          {activeTab === 'billing' && <BillingTab />}
-          {activeTab === 'notifications' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-              <h2 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 700, color: '#0f172a' }}>
-                Notifications
-              </h2>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.86rem', cursor: 'pointer' }}>
-                  <input type="checkbox" checked={lowStockAlert} onChange={(e) => setLowStockAlert(e.target.checked)} />
-                  Low stock alerts
-                </label>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.86rem', cursor: 'pointer' }}>
-                  <input type="checkbox" checked={emailNotif} onChange={(e) => setEmailNotif(e.target.checked)} />
-                  Email order summaries
-                </label>
-              </div>
-            </div>
-          )}
-          {activeTab !== 'business' && activeTab !== 'users' && activeTab !== 'tax' && activeTab !== 'notifications' && activeTab !== 'billing' && (
+          {activeTab === 'notifications' && <NotificationsTab />}
+          {activeTab !== 'business' && activeTab !== 'users' && activeTab !== 'tax' && activeTab !== 'notifications' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
               <h2 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 700, color: '#0f172a' }}>
                 {SETTINGS_TABS.find((t) => t.id === activeTab)?.label}
@@ -357,7 +336,7 @@ export function SettingsPage() {
           )}
 
           {/* Footer */}
-          {activeTab !== 'users' && activeTab !== 'billing' && (
+          {activeTab !== 'users' && activeTab !== 'tax' && activeTab !== 'notifications' && (
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', paddingTop: '1rem', borderTop: '1px solid #f1f5f9' }}>
               <button
                 type="button"
